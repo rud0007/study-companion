@@ -1,4 +1,4 @@
-﻿from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import GEMINI_MODELS
 from app.db.database import init_db
@@ -8,7 +8,7 @@ from app.api import assessment, ingest, tutor
 init_db()
 
 app = FastAPI(
-    title="Track D - AI Study Companion API",
+    title="v1.0 ? BKT + RAG - AI Study Companion API",
     version="0.4.0",
 )
 

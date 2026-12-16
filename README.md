@@ -1,4 +1,4 @@
-﻿# Multimodal AI Study Companion (Track D)
+# Multimodal AI Study Companion (v1.0 ? BKT + RAG)
 
 Source-cited multimodal knowledge base, grounded tutor chat, adaptive assessments, and learner modeling.
 

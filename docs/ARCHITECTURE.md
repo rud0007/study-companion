@@ -1,6 +1,6 @@
 # ScholarMind AI ? Architecture & Technical Design
 
-**Track D: Personalized Tutoring & Adaptive Learning (Multimodal AI Hackathon 2026)**
+**Adaptive Multimodal Study Companion**
 
 ## 1. System Overview
 ScholarMind AI is a source-grounded, multimodal adaptive study companion built with:
