@@ -1,0 +1,32 @@
+[
+  {
+    "id": "q1_in_mrcp",
+    "question": "What is MRCP and how does it work?",
+    "expected_covered": true,
+    "ground_truth": "MRCP (Magnetic Resonance Cholangiopancreatography) is a non-invasive MRI technique using heavily T2-weighted sequences to make fluid-filled hepatobiliary and pancreatic ducts appear bright."
+  },
+  {
+    "id": "q2_in_mrcp_limit",
+    "question": "What are the limitations of conventional MRCP?",
+    "expected_covered": true,
+    "ground_truth": "Conventional MRCP can be affected by patient motion, signal loss artifacts, and overlapping high-signal fluid from the bowel."
+  },
+  {
+    "id": "q3_in_ml",
+    "question": "What is the purpose of the KNN regressor in the Boston Housing dataset code?",
+    "expected_covered": true,
+    "ground_truth": "The KNN regressor is used to predict housing selling prices using regression performance metrics."
+  },
+  {
+    "id": "q4_off_quantum",
+    "question": "Explain Shor's quantum factoring algorithm and its time complexity.",
+    "expected_covered": false,
+    "ground_truth": "Off-material: not present in uploaded medical imaging or ML regression sources."
+  },
+  {
+    "id": "q5_off_history",
+    "question": "What were the main causes of the French Revolution in 1789?",
+    "expected_covered": false,
+    "ground_truth": "Off-material: not present in uploaded sources."
+  }
+]

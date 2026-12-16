@@ -1,4 +1,5 @@
 ﻿import json
+import re
 from typing import Any, Optional
 from app.db.database import get_conn
 from app.services.gemini_client import generate_with_fallback
@@ -12,7 +13,11 @@ def _clean_json(raw: str) -> Any:
         if lines and lines[-1].strip().startswith("```"):
             lines = lines[:-1]
         text = "\n".join(lines).strip()
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        fixed = re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', text)
+        return json.loads(fixed)
 
 
 def _timestamp_to_seconds(ts: Optional[str]) -> int:
@@ -51,6 +56,17 @@ def _get_student_mastery(student_id: str, topic_names: list[str]) -> dict[str, f
     return {t: mastery_map.get(t, 0.25) for t in topic_names}
 
 
+def _generate_outside_answer(question: str, language: str) -> tuple[str, str]:
+    lang_note = (
+        "Explain in clear Hinglish (English technical terms with simple Hindi explanation)."
+        if language == "hi-en"
+        else "Explain clearly and concisely in English using Markdown bullet points."
+    )
+    return generate_with_fallback(
+        f"{lang_note}\nProvide a helpful general-knowledge answer (explicitly outside the uploaded course material) to: {question}"
+    )
+
+
 def ask_tutor(
     question: str,
     student_id: str = "demo_student",
@@ -58,18 +74,16 @@ def ask_tutor(
     allow_outside_knowledge: bool = False,
     language: str = "en",
 ) -> dict[str, Any]:
-    chunks = search_chunks(question, top_k=5, topic_filter=topic_filter)
+    chunks = search_chunks(question, top_k=4, topic_filter=topic_filter)
 
-    if not chunks or chunks[0]["score"] < 0.38:
+    if not chunks or chunks[0]["score"] < 0.40:
         outside_note = ""
         model_used = "none"
         if allow_outside_knowledge:
-            outside_note, model_used = generate_with_fallback(
-                f"Provide a brief, clearly labeled general-knowledge answer (not from course materials) to: {question}"
-            )
+            outside_note, model_used = _generate_outside_answer(question, language)
         return {
             "covered": False,
-            "answer": "This question is not covered in your uploaded course materials. Please upload relevant lectures, slides, or textbook chapters, or enable outside knowledge if you want a general explanation.",
+            "answer": "This question is not covered in your uploaded course materials. Please upload relevant lectures, slides, or textbook chapters, or enable 'Allow Outside Knowledge' for a general explanation.",
             "outside_knowledge": outside_note,
             "citations": [],
             "mastery_context": {},
@@ -81,16 +95,16 @@ def ask_tutor(
 
     excerpts_block = []
     for idx, c in enumerate(chunks, start=1):
-        visual = f"\nVisual/Diagram Info: {c['visual_summary']}" if c.get("visual_summary") else ""
+        visual = f"\nVisual/Diagram Info: {c['visual_summary'][:300]}" if c.get("visual_summary") else ""
         excerpts_block.append(
             f"[{idx}] Source: {c['source_name']} ({c['location_label']}) | Topic: {c['topic_name']}\n"
-            f"Content: {c['content_text']}{visual}"
+            f"Content: {c['content_text'][:900]}{visual}"
         )
 
     lang_note = (
         "Explain in clear Hinglish (English technical terms with simple Hindi explanation)."
         if language == "hi-en"
-        else "Explain in clear, concise English."
+        else "Explain in clear, structured English using Markdown headings or bullet points where helpful."
     )
 
     system_prompt = f"""You are a strictly source-grounded AI Study Companion.
@@ -98,15 +112,15 @@ Rules:
 1. Answer ONLY using the numbered Course Excerpts provided below.
 2. Cite excerpts inline using [1], [2], etc. whenever you state a fact from them.
 3. If the excerpts do NOT contain enough information to answer the question, set "covered": false and state clearly what is missing. Never invent facts or pretend outside knowledge came from the course.
-4. Adapt your explanation depth to the student's mastery scores (0.0 = beginner, 1.0 = mastered): {json.dumps(mastery_context)}.
+4. Adapt explanation depth to student mastery (0.0 = beginner, 1.0 = mastered): {json.dumps(mastery_context)}.
 5. {lang_note}
 
 Return ONLY valid JSON:
 {{
   "covered": true,
-  "answer": "Your cited explanation with [1], [2]...",
+  "answer": "Your cited Markdown explanation with [1], [2]...",
   "used_indices": [1, 2],
-  "follow_up_tip": "1 short study tip or prerequisite reminder"
+  "follow_up_tip": "1 short study tip"
 }}"""
 
     user_prompt = f"""Student Question: {question}
@@ -146,9 +160,7 @@ Course Excerpts:
 
     outside_note = ""
     if not covered and allow_outside_knowledge:
-        outside_note, _ = generate_with_fallback(
-            f"The course material did not cover this. Give a brief, clearly separated outside-knowledge answer to: {question}"
-        )
+        outside_note, model_used = _generate_outside_answer(question, language)
 
     return {
         "covered": covered,

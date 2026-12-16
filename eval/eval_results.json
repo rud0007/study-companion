@@ -1,0 +1,90 @@
+{
+  "rag_evaluation": {
+    "judge_model": "gemini-3.1-flash-lite",
+    "faithfulness": 1.0,
+    "answer_relevancy": 1.0,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "off_material_refusal_accuracy": 1.0,
+    "cases": [
+      {
+        "id": "q1_in_mrcp",
+        "expected_covered": true,
+        "actual_covered": true,
+        "num_citations": 3,
+        "latency_s": 6.67
+      },
+      {
+        "id": "q2_in_mrcp_limit",
+        "expected_covered": true,
+        "actual_covered": true,
+        "num_citations": 2,
+        "latency_s": 1.47
+      },
+      {
+        "id": "q3_in_ml",
+        "expected_covered": true,
+        "actual_covered": true,
+        "num_citations": 2,
+        "latency_s": 1.71
+      },
+      {
+        "id": "q4_off_quantum",
+        "expected_covered": false,
+        "actual_covered": false,
+        "num_citations": 0,
+        "latency_s": 8.17
+      },
+      {
+        "id": "q5_off_history",
+        "expected_covered": false,
+        "actual_covered": false,
+        "num_citations": 0,
+        "latency_s": 2.33
+      }
+    ],
+    "per_case_scores": {
+      "q1_in_mrcp": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "context_precision": 1.0,
+        "context_recall": 1.0
+      },
+      "q2_in_mrcp_limit": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "context_precision": 1.0,
+        "context_recall": 1.0
+      },
+      "q3_in_ml": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "context_precision": 1.0,
+        "context_recall": 1.0
+      }
+    }
+  },
+  "learner_simulation": {
+    "profiles": {
+      "sim_struggling": {
+        "simulated_accuracy": 0.45,
+        "initial_mastery": 0.25,
+        "final_mastery_after_5_sessions": 0.344,
+        "mastery_gain": 0.094
+      },
+      "sim_average": {
+        "simulated_accuracy": 0.7,
+        "initial_mastery": 0.25,
+        "final_mastery_after_5_sessions": 0.866,
+        "mastery_gain": 0.616
+      },
+      "sim_fast_learner": {
+        "simulated_accuracy": 0.9,
+        "initial_mastery": 0.25,
+        "final_mastery_after_5_sessions": 0.99,
+        "mastery_gain": 0.74
+      }
+    },
+    "question_repetition_rate": 0.0
+  }
+}

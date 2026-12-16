@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarMind AI — Adaptive Study Companion</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'surface': '#0B1120',
+            'on-surface': '#F9FAFB',
+            'surface-container': '#111827',
+            'surface-container-high': '#1A2234',
+            'on-surface-muted': '#9CA3AF',
+            'outline': '#1F2937',
+            'outline-variant': '#374151',
+            'primary': '#4F46E5',
+            'on-primary': '#FFFFFF',
+            'electric-indigo': '#6366F1',
+            'primary-soft': '#818CF8',
+            'primary-container': '#1E1B4B',
+            'on-primary-container': '#E0E7FF',
+            'emerald': '#10B981',
+            'emerald-text': '#34D399',
+            'emerald-container': '#064E3B',
+            'on-emerald-container': '#A7F3D0',
+            'amber': '#F59E0B',
+            'amber-text': '#FBBF24',
+            'amber-container': '#451A03',
+            'on-amber-container': '#FDE68A',
+            'error': '#EF4444',
+            'on-error': '#1C1C1C',
+            'error-container': '#450A0A',
+            'on-error-container': '#FECACA',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+          },
+          fontFamily: {
+            'display': ['"Afacad Flux"', 'sans-serif'],
+            'headline': ['"Afacad Flux"', 'sans-serif'],
+            'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'mono': ['"Source Code Pro"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    .prose-tutor p { margin-bottom: 0.65rem; }
+    .prose-tutor p:last-child { margin-bottom: 0; }
+    .prose-tutor ul { list-style-type: disc; padding-left: 1.4rem; margin: 0.5rem 0; }
+    .prose-tutor ol { list-style-type: decimal; padding-left: 1.4rem; margin: 0.5rem 0; }
+    .prose-tutor li { margin-bottom: 0.35rem; }
+    .prose-tutor strong { color: #FFFFFF; font-weight: 600; }
+    .prose-tutor h1, .prose-tutor h2, .prose-tutor h3 { font-weight: 700; color: #FFFFFF; margin: 0.75rem 0 0.35rem; }
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    .katex { font-size: 1.08em; color: #F9FAFB; }
+    .katex-display { margin: 0.6em 0; overflow-x: auto; }
+  </style>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased text-[15px] leading-relaxed">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useRef, useState } = React;
+    const API_BASE =
+      window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+        ? "http://127.0.0.1:8000"
+        : (window.BACKEND_URL || "http://127.0.0.1:8000");
+
+    function MathText({ text, className = "", markdown = false }) {
+      const ref = useRef(null);
+      useEffect(() => {
+        if (!ref.current) return;
+        const raw = text || "";
+        if (markdown && window.marked) {
+          // Protect LaTeX backslashes before marked parses Markdown
+          const protectedText = raw.replace(/\\([()\[\]])/g, "\\\\$1");
+          ref.current.innerHTML = window.marked.parse(protectedText, { breaks: true });
+        } else {
+          ref.current.textContent = raw;
+        }
+        if (window.renderMathInElement) {
+          window.renderMathInElement(ref.current, {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "\\[", right: "\\]", display: true },
+              { left: "$", right: "$", display: false },
+              { left: "\\(", right: "\\)", display: false },
+            ],
+            throwOnError: false,
+          });
+        }
+      }, [text, markdown]);
+      return <span ref={ref} className={`${markdown ? "prose-tutor block" : ""} ${className}`} />;
+    }
+
+    function ScholarMindApp() {
+      const [tab, setTab] = useState("kb");
+      const [studentId, setStudentId] = useState(() => localStorage.getItem("sm_student_id") || "");
+      const [students, setStudents] = useState([]);
+      const [newStudentInput, setNewStudentInput] = useState("");
+
+      const [sources, setSources] = useState([]);
+      const [topics, setTopics] = useState([]);
+      const [uploading, setUploading] = useState(false);
+      const [uploadStatus, setUploadStatus] = useState("");
+      const fileInputRef = useRef(null);
+
+      const [messages, setMessages] = useState([]);
+      const [question, setQuestion] = useState("");
+      const [language, setLanguage] = useState("en");
+      const [allowOutside, setAllowOutside] = useState(false);
+      const [asking, setAsking] = useState(false);
+      const [activeModel, setActiveModel] = useState("loading...");
+      const [activeCitation, setActiveCitation] = useState(null);
+
+      const [quizMode, setQuizMode] = useState("adaptive");
+      const [numQuestions, setNumQuestions] = useState(5);
+      const [selectedTopics, setSelectedTopics] = useState([]);
+      const [quizQuestions, setQuizQuestions] = useState([]);
+      const [answers, setAnswers] = useState({});
+      const [quizLoading, setQuizLoading] = useState(false);
+      const [quizReport, setQuizReport] = useState(null);
+
+      const [dashboard, setDashboard] = useState(null);
+
+      const loadKnowledgeBase = async () => {
+        try {
+          const [sRes, tRes] = await Promise.all([
+            fetch(`${API_BASE}/api/ingest/sources`),
+            fetch(`${API_BASE}/api/ingest/topics`),
+          ]);
+          if (sRes.ok) setSources((await sRes.json()).sources || []);
+          if (tRes.ok) setTopics((await tRes.json()).topics || []);
+        } catch {}
+      };
+
+      const loadDashboard = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/learner/dashboard/${encodeURIComponent(studentId)}`);
+          if (res.ok) setDashboard(await res.json());
+        } catch {}
+      };
+
+      const loadMeta = async () => {
+        try {
+          const [hRes, stRes] = await Promise.all([
+            fetch(`${API_BASE}/health`),
+            fetch(`${API_BASE}/api/learner/students`),
+          ]);
+          if (hRes.ok) {
+            const h = await hRes.json();
+            if (h.fallback_models?.length) setActiveModel(h.fallback_models[0]);
+          }
+          if (stRes.ok) {
+            const st = (await stRes.json()).students || [];
+            setStudents(st);
+            if (!studentId && st.length > 0) {
+              setStudentId(st[0].id);
+            } else if (!studentId && st.length === 0) {
+              setStudentId("student_1");
+            }
+          }
+        } catch {}
+      };
+
+      const deleteSource = async (id, name) => {
+        if (!confirm(`Delete ${name} from knowledge base?`)) return;
+        await fetch(`${API_BASE}/api/ingest/sources/${id}`, { method: "DELETE" });
+        await loadKnowledgeBase();
+        await loadDashboard();
+      };
+
+      const addStudent = async (e) => {
+        e.preventDefault();
+        const sid = newStudentInput.trim();
+        if (!sid) return;
+        await fetch(`${API_BASE}/api/learner/students`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ student_id: sid, name: sid }),
+        });
+        setNewStudentInput("");
+        setStudentId(sid);
+        localStorage.setItem("sm_student_id", sid);
+        await loadMeta();
+      };
+
+      useEffect(() => {
+        loadMeta();
+        loadKnowledgeBase();
+      }, []);
+
+      useEffect(() => {
+        if (studentId) {
+          localStorage.setItem("sm_student_id", studentId);
+          loadDashboard();
+        }
+      }, [studentId]);
+
+      const [uploadPct, setUploadPct] = useState(0);
+
+      const uploadFile = async (file) => {
+        setUploading(true);
+        setUploadPct(0);
+        setUploadStatus(`Uploading ${file.name}...`);
+        const poller = setInterval(async () => {
+          try {
+            const pRes = await fetch(`${API_BASE}/api/ingest/progress`);
+            if (pRes.ok) {
+              const p = await pRes.json();
+              if (p.active && p.step) {
+                setUploadStatus(p.step);
+                if (p.total > 0) setUploadPct(Math.round((p.current / p.total) * 100));
+              }
+            }
+          } catch {}
+        }, 700);
+        const formData = new FormData();
+        formData.append("file", file);
+        try {
+          const res = await fetch(`${API_BASE}/api/ingest/upload`, { method: "POST", body: formData });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Upload failed");
+          setActiveModel(data.model_used || activeModel);
+          setUploadStatus(`${data.filename} • Indexed ${data.units_indexed} units (${data.topics_extracted.length} topics)`);
+          await loadKnowledgeBase();
+          await loadDashboard();
+        } catch (err) {
+          setUploadStatus(`Error: ${err.message}`);
+        } finally {
+          clearInterval(poller);
+          setUploadPct(100);
+          setUploading(false);
+        }
+      };
+
+      const handleAsk = async (e) => {
+        e.preventDefault();
+        if (!question.trim() || asking) return;
+        const q = question.trim();
+        setQuestion("");
+        setMessages((prev) => [...prev, { role: "user", text: q }]);
+        setAsking(true);
+        try {
+          const res = await fetch(`${API_BASE}/api/tutor/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q, student_id: studentId, allow_outside_knowledge: allowOutside, language }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Tutor request failed");
+          if (data.model_used && data.model_used !== "none") setActiveModel(data.model_used);
+          const citations = data.citations || [];
+          if (citations.length > 0) setActiveCitation(citations[0]);
+          setMessages((prev) => [...prev, {
+            role: "assistant",
+            text: data.answer,
+            covered: data.covered,
+            outside_knowledge: data.outside_knowledge,
+            follow_up_tip: data.follow_up_tip,
+            citations,
+            model_used: data.model_used,
+          }]);
+        } catch (err) {
+          setMessages((prev) => [...prev, { role: "assistant", text: `Error: ${err.message}`, covered: false }]);
+        } finally {
+          setAsking(false);
+        }
+      };
+
+      const handleGenerateQuiz = async (overrideTopics, overrideMode) => {
+        setQuizLoading(true);
+        setQuizReport(null);
+        setAnswers({});
+        const topicsToUse = overrideTopics ?? selectedTopics;
+        const modeToUse = overrideMode ?? quizMode;
+        try {
+          const res = await fetch(`${API_BASE}/api/assessment/generate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              student_id: studentId,
+              topics: topicsToUse.length > 0 ? topicsToUse : null,
+              num_questions: numQuestions,
+              mode: modeToUse,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Quiz generation failed");
+          if (data.model_used) setActiveModel(data.model_used);
+          setQuizQuestions(data.questions || []);
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          setQuizLoading(false);
+        }
+      };
+
+      const handleSubmitQuiz = async () => {
+        setQuizLoading(true);
+        try {
+          const res = await fetch(`${API_BASE}/api/assessment/submit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              student_id: studentId,
+              answers: quizQuestions.map((q) => ({ question_id: q.id, student_answer: answers[q.id] || "" })),
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Submit failed");
+          setQuizReport(data);
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          setQuizLoading(false);
+        }
+      };
+
+      const masteryPct = Math.round((dashboard?.average_mastery ?? 0.25) * 100);
+      const ringCircumference = 163.36;
+      const ringOffset = ringCircumference * (1 - masteryPct / 100);
+      const masteryMap = {};
+      (dashboard?.topics || []).forEach((t) => { masteryMap[t.topic_name] = t; });
+
+      const sourceIcon = (type) => type === "pdf" ? "picture_as_pdf" : type === "pptx" ? "slideshow" : "videocam";
+      const toggleTopic = (name) => setSelectedTopics((p) => p.includes(name) ? p.filter((t) => t !== name) : [...p, name]);
+
+      return (
+        <div className="min-h-screen flex flex-col lg:flex-row bg-surface text-on-surface">
+          <aside className="w-full lg:w-72 shrink-0 bg-surface-container border-b lg:border-b-0 lg:border-r border-outline flex flex-col justify-between p-gutter-lg gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-lg">
+              <div className="flex items-center gap-gutter-sm">
+                <div className="w-10 h-10 rounded-md bg-primary flex items-center justify-center text-on-primary shrink-0">
+                  <span className="material-symbols-outlined text-[22px]">psychology</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-headline text-[22px] font-bold text-on-surface leading-tight">ScholarMind AI</span>
+                  <span className="text-[12px] text-on-surface-muted">Adaptive Study Companion</span>
+                </div>
+              </div>
+
+              <div className="bg-surface border border-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="flex items-center gap-gutter-sm">
+                  <div className="w-8 h-8 rounded-full bg-primary-container border border-electric-indigo flex items-center justify-center text-on-primary-container shrink-0 text-xs font-semibold uppercase">
+                    {studentId.slice(0, 2)}
+                  </div>
+                  <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full bg-surface text-[14px] font-semibold text-on-surface border border-outline rounded px-2 py-1 focus:border-electric-indigo focus:outline-none">
+                    {students.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+                    {!students.some((st) => st.id === studentId) && studentId && <option value={studentId}>{studentId}</option>}
+                  </select>
+                </div>
+                <form onSubmit={addStudent} className="flex gap-1.5">
+                  <input value={newStudentInput} onChange={(e) => setNewStudentInput(e.target.value)} placeholder="New student ID..." className="flex-1 min-w-0 bg-surface-container border border-outline rounded px-2 py-1 text-[12px] text-on-surface focus:border-electric-indigo focus:outline-none" />
+                  <button type="submit" className="px-2.5 py-1 rounded bg-primary text-on-primary text-[11px] font-semibold hover:bg-electric-indigo">Add</button>
+                </form>
+                {dashboard?.is_new_student && (
+                  <span className="inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container border border-electric-indigo text-[11px] font-semibold">
+                    <span className="material-symbols-outlined text-[13px]">verified</span> New Student Diagnostic
+                  </span>
+                )}
+              </div>
+
+              <div className="bg-surface border border-outline rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+                  <svg className="w-14 h-14 -rotate-90" viewBox="0 0 64 64">
+                    <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" strokeWidth="5" className="text-outline-variant" />
+                    <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={ringCircumference} strokeDashoffset={ringOffset} className="text-electric-indigo transition-all duration-300" />
+                  </svg>
+                  <span className="absolute font-mono text-[13px] text-on-surface tabular-nums">{masteryPct}%</span>
+                </div>
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-[12px] font-semibold text-on-surface">Overall BKT Mastery</span>
+                  <span className="text-[12px] text-emerald-text">{dashboard?.mastered_topics.length || 0} mastered • {dashboard?.weak_topics.length || 0} weak</span>
+                </div>
+              </div>
+
+              <nav className="flex flex-col gap-1.5">
+                {[
+                  { id: "kb", icon: "menu_book", label: "Knowledge Base & Map" },
+                  { id: "tutor", icon: "forum", label: "Source-Grounded Tutor" },
+                  { id: "quiz", icon: "quiz", label: "Adaptive Assessment" },
+                  { id: "dashboard", icon: "monitoring", label: "Mastery Dashboard" },
+                ].map((item) => (
+                  <button key={item.id} onClick={() => setTab(item.id)} className={`flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded text-left text-[14px] font-semibold transition-colors ${tab === item.id ? "bg-primary-container text-on-primary-container border border-electric-indigo" : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high border border-transparent"}`}>
+                    <span className="material-symbols-outlined text-[19px]">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+
+            <div className="pt-gutter-md border-t border-outline flex items-center justify-between text-[12px] text-on-surface-muted">
+              <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald" /><span>{sources.length} sources grounded</span></div>
+              <span className="font-mono">Track D</span>
+            </div>
+          </aside>
+
+          {tab === "kb" && (
+            <main className="flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg min-w-0">
+              <header className="flex flex-wrap items-center justify-between gap-gutter-md">
+                <div>
+                  <h1 className="font-headline text-[28px] font-bold text-on-surface">Knowledge Base & Course Map</h1>
+                  <p className="text-[15px] text-on-surface-muted">Upload textbooks, slide decks, and lecture videos to build your prerequisite-linked study graph.</p>
+                </div>
+                <button onClick={() => fileInputRef.current?.click()} disabled={uploading} className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary text-on-primary text-[14px] font-semibold hover:bg-electric-indigo disabled:opacity-50">
+                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                  <span>{uploading ? "Ingesting..." : "Upload Course Materials"}</span>
+                </button>
+                <input ref={fileInputRef} type="file" accept=".pdf,.pptx,.ppt,.mp4,.webm,.mov,.mkv" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ""; }} className="hidden" />
+              </header>
+
+              <section onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) uploadFile(f); }} onClick={() => !uploading && fileInputRef.current?.click()} className="cursor-pointer bg-surface-container border-2 border-dashed border-outline-variant rounded-md p-gutter-xl flex flex-col items-center justify-center text-center gap-3 hover:border-electric-indigo transition-colors">
+                <div className="w-12 h-12 rounded-full bg-primary-container border border-electric-indigo flex items-center justify-center text-primary-soft">
+                  <span className="material-symbols-outlined text-[24px]">cloud_upload</span>
+                </div>
+                <div>
+                  <h2 className="text-[17px] font-semibold text-on-surface">Drop course materials here or click to browse</h2>
+                  <p className="text-[14px] text-on-surface-muted">Supports Textbooks (.pdf), Slide Decks (.pptx), and Lecture Videos (.mp4, .webm, .mov).</p>
+                </div>
+                {uploadStatus && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-container text-on-emerald-container border border-emerald text-[13px] font-semibold">
+                    <span className="material-symbols-outlined text-[15px]">{uploading ? "sync" : "check_circle"}</span>
+                    {uploadStatus}
+                  </span>
+                )}
+                {uploading && (
+                  <div className="w-full max-w-md h-2 rounded-full bg-surface-container-high overflow-hidden">
+                    <div className="h-2 rounded-full bg-electric-indigo transition-all duration-300" style={{ width: `${uploadPct}%` }} />
+                  </div>
+                )}
+              </section>
+
+              <section className="bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-headline text-[22px] font-semibold">Ingested Course Sources</h2>
+                  <span className="font-mono text-[13px] text-on-surface-muted">{sources.length} files • {sources.reduce((a, b) => a + b.total_units, 0)} indexed units</span>
+                </div>
+                {sources.length === 0 ? <p className="text-[14px] text-on-surface-muted">No files ingested yet.</p> : (
+                  <div className="flex flex-col divide-y divide-outline">
+                    {sources.map((s) => (
+                      <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded bg-surface-container-high border border-outline flex items-center justify-center text-primary-soft">
+                            <span className="material-symbols-outlined text-[20px]">{sourceIcon(s.source_type)}</span>
+                          </div>
+                          <div>
+                            <p className="text-[15px] font-semibold text-on-surface">{s.filename}</p>
+                            <p className="text-[12px] text-on-surface-muted uppercase">{s.source_type}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-[13px] text-on-surface tabular-nums">{s.total_units} units indexed</span>
+                          <a href={`${API_BASE}/api/ingest/files/${encodeURIComponent(s.filename)}`} target="_blank" rel="noreferrer" className="px-3 py-1 rounded-full bg-emerald-container text-on-emerald-container border border-emerald text-[12px] font-semibold">Open Source</a>
+                          <button onClick={() => deleteSource(s.id, s.filename)} className="px-3 py-1 rounded-full bg-error-container text-on-error-container border border-error text-[12px] font-semibold hover:opacity-80">Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-gutter-md">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-headline text-[22px] font-semibold">Course Flow Map</h2>
+                    <p className="text-[14px] text-on-surface-muted">Extracted topics, prerequisites, key concepts, and live BKT mastery.</p>
+                  </div>
+                  <div className="flex items-center gap-4 text-[12px] font-semibold text-on-surface-muted">
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald" /> Mastered (≥75%)</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-electric-indigo" /> In Progress</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber" /> Weak (under 50%)</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md">
+                  {topics.map((t) => {
+                    const m = Math.round((masteryMap[t.name]?.p_know ?? 0.25) * 100);
+                    const borderColor = m >= 75 ? "border-emerald" : m >= 50 ? "border-electric-indigo" : "border-amber";
+                    const textColor = m >= 75 ? "text-emerald-text" : m >= 50 ? "text-primary-soft" : "text-amber-text";
+                    return (
+                      <article key={t.id} className={`bg-surface-container border ${borderColor} rounded-md p-gutter-lg flex flex-col justify-between gap-3`}>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-[17px] font-semibold text-on-surface">{t.name}</h3>
+                            <span className={`font-mono text-[13px] tabular-nums ${textColor}`}>{m}%</span>
+                          </div>
+                          {t.description && <p className="mt-1.5 text-[14px] text-on-surface-muted leading-relaxed">{t.description}</p>}
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          {t.prerequisites.length > 0 && (
+                            <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded bg-amber-container text-on-amber-container border border-amber text-[12px] font-semibold">
+                              <span className="material-symbols-outlined text-[14px]">arrow_forward</span> Prereq: {t.prerequisites.join(", ")}
+                            </span>
+                          )}
+                          {t.key_concepts.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {t.key_concepts.map((c, i) => <span key={i} className="px-2.5 py-0.5 rounded bg-surface-container-high border border-outline text-[12px] text-on-surface-muted">{c}</span>)}
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </main>
+          )}
+
+          {tab === "tutor" && (
+            <main className="flex-1 grid grid-cols-1 xl:grid-cols-12 min-w-0 min-h-screen">
+              <section className="xl:col-span-7 flex flex-col justify-between border-b xl:border-b-0 xl:border-r border-outline">
+                <header className="p-gutter-lg border-b border-outline bg-surface-container flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h1 className="font-headline text-[22px] font-bold">Source-Grounded Tutor Chat</h1>
+                    <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container border border-electric-indigo text-[12px] font-semibold">
+                      <span className="material-symbols-outlined text-[14px]">bolt</span> {activeModel} • Fallback Active
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="inline-flex bg-surface border border-outline rounded p-1 gap-1">
+                      <button onClick={() => setLanguage("en")} className={`px-3 py-1 rounded-sm text-[12px] font-semibold ${language === "en" ? "bg-primary text-on-primary" : "text-on-surface-muted"}`}>English</button>
+                      <button onClick={() => setLanguage("hi-en")} className={`px-3 py-1 rounded-sm text-[12px] font-semibold ${language === "hi-en" ? "bg-primary text-on-primary" : "text-on-surface-muted"}`}>Hinglish</button>
+                    </div>
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-on-surface-muted">
+                      <input type="checkbox" checked={allowOutside} onChange={(e) => setAllowOutside(e.target.checked)} className="rounded border-outline-variant bg-surface text-primary" />
+                      Allow Outside Knowledge
+                    </label>
+                  </div>
+                </header>
+
+                <div className="flex-1 overflow-y-auto p-gutter-lg flex flex-col gap-4">
+                  {messages.length === 0 && <p className="text-center text-[15px] text-on-surface-muted my-auto">Ask a question grounded in your uploaded textbooks, slides, or lecture videos.</p>}
+                  {messages.map((m, i) => m.role === "user" ? (
+                    <div key={i} className="flex justify-end"><div className="max-w-xl bg-primary text-on-primary rounded-md p-4 text-[15px] leading-relaxed">{m.text}</div></div>
+                  ) : m.covered === false ? (
+                    <div key={i} className="max-w-2xl flex flex-col gap-2">
+                      <div className="bg-amber-container border border-amber rounded-md p-4 flex items-start gap-3">
+                        <span className="material-symbols-outlined text-amber-text text-[22px] shrink-0">warning</span>
+                        <div>
+                          <h2 className="text-[16px] font-semibold text-on-amber-container">Not Covered in Uploaded Course Material</h2>
+                          <p className="mt-1 text-[14px] text-on-amber-container leading-relaxed">{m.text}</p>
+                        </div>
+                      </div>
+                      {m.outside_knowledge && (
+                        <div className="bg-surface-container border border-outline rounded-md p-4 text-[14px] text-on-surface-muted leading-relaxed">
+                          <strong className="text-on-surface">Separated Outside Knowledge:</strong>
+                          <div className="mt-1 whitespace-pre-wrap"><MathText text={m.outside_knowledge} /></div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div key={i} className="max-w-2xl bg-surface-container border border-outline rounded-md p-5 flex flex-col gap-3">
+                      <div className="text-[15.5px] leading-relaxed text-on-surface">
+                        <MathText text={m.text} markdown={true} />
+                      </div>
+                      {m.follow_up_tip && <p className="text-[13px] text-emerald-text">Tip: <MathText text={m.follow_up_tip} /></p>}
+                      {m.citations && m.citations.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-outline">
+                          <span className="text-[12px] font-semibold text-on-surface-muted">Citations:</span>
+                          {m.citations.map((c) => (
+                            <button key={c.index} onClick={() => setActiveCitation(c)} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded font-mono text-[12px] border transition-colors ${activeCitation?.source_name === c.source_name && activeCitation?.location_label === c.location_label ? "bg-primary-container text-on-primary-container border-electric-indigo" : "bg-surface-container-high text-on-surface border-outline-variant hover:border-electric-indigo"}`}>
+                              <span className="material-symbols-outlined text-[15px]">{sourceIcon(c.source_type)}</span>
+                              [{c.index}] {c.source_name} • {c.location_label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <footer className="p-gutter-lg border-t border-outline bg-surface-container">
+                  <form onSubmit={handleAsk} className="flex items-center gap-2">
+                    <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a question grounded in your uploaded sources..." className="flex-1 px-4 py-3 rounded bg-surface border border-outline-variant text-on-surface text-[15px] focus:border-electric-indigo focus:outline-none" />
+                    <button type="submit" disabled={asking} className="inline-flex items-center gap-2 px-5 py-3 rounded bg-primary text-on-primary text-[14px] font-semibold hover:bg-electric-indigo disabled:opacity-50">
+                      <span className="material-symbols-outlined text-[18px]">send</span>
+                      <span>{asking ? "Thinking..." : "Ask Tutor"}</span>
+                    </button>
+                  </form>
+                </footer>
+              </section>
+
+              <aside className="xl:col-span-5 bg-surface-container flex flex-col justify-between p-gutter-lg gap-4">
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-outline">
+                    <div className="flex items-center gap-2"><span className="material-symbols-outlined text-primary-soft text-[20px]">preview</span><h2 className="text-[17px] font-semibold">Source Viewer</h2></div>
+                    {activeCitation && <a href={`${API_BASE}${activeCitation.open_url}`} target="_blank" rel="noreferrer" className="text-[13px] font-mono text-primary-soft hover:underline">Open Full Tab ↗</a>}
+                  </div>
+                  {!activeCitation ? (
+                    <div className="bg-surface border border-outline rounded-md p-6 text-center text-[14px] text-on-surface-muted">Click any inline citation pill in the chat to inspect the exact PDF page, slide, or video timestamp here.</div>
+                  ) : (
+                    <div className="bg-surface border border-outline rounded-md p-4 flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[13px] text-primary-soft">{activeCitation.source_name} • {activeCitation.location_label}</span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-container text-on-emerald-container border border-emerald text-[12px] font-semibold">Match {Math.round(activeCitation.score * 100)}%</span>
+                      </div>
+                      {activeCitation.source_type === "pdf" && <iframe key={activeCitation.open_url} src={`${API_BASE}${activeCitation.open_url}`} className="w-full h-80 rounded border border-outline bg-white" title="PDF Preview" />}
+                      {activeCitation.source_type === "video" && <video key={activeCitation.open_url} controls src={`${API_BASE}${activeCitation.open_url}`} className="w-full rounded border border-outline" />}
+                      <div className="bg-primary-container border-l-2 border-electric-indigo rounded-sm p-3 text-[13px] text-on-primary-container leading-relaxed">
+                        <strong>Cited Excerpt:</strong>
+                        <p className="mt-1 whitespace-pre-wrap"><MathText text={`${activeCitation.excerpt}...`} /></p>
+                      </div>
+                      {activeCitation.visual_summary && (
+                        <div className="bg-surface-container-high border border-outline rounded p-3 text-[13px] text-on-surface-muted leading-relaxed">
+                          <strong className="text-on-surface">Extracted Diagram/Visual:</strong>
+                          <p className="mt-1"><MathText text={activeCitation.visual_summary} /></p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="bg-surface border border-outline rounded-md p-3 flex items-center justify-between text-[13px] text-on-surface-muted">
+                  <span>Click any inline citation pill to jump directly to its source.</span>
+                  <span className="material-symbols-outlined text-primary-soft text-[18px]">ads_click</span>
+                </div>
+              </aside>
+            </main>
+          )}
+
+          {tab === "quiz" && (
+            <main className="flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg min-w-0">
+              <header className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="font-headline text-[28px] font-bold">Adaptive Assessment & Misconception Report</h1>
+                  <p className="text-[15px] text-on-surface-muted">Cross-model verified questions calibrated to your real-time BKT mastery profile.</p>
+                </div>
+                <button onClick={() => handleGenerateQuiz()} disabled={quizLoading} className="px-5 py-2.5 rounded bg-primary text-on-primary text-[14px] font-semibold hover:bg-electric-indigo disabled:opacity-50">
+                  {quizLoading ? "Generating & Verifying..." : "Generate Quiz"}
+                </button>
+              </header>
+
+              <section className="bg-surface-container border border-outline rounded-md p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-semibold text-on-surface-muted">Mode:</span>
+                  <div className="inline-flex bg-surface border border-outline rounded p-1 gap-1">
+                    {[{ id: "diagnostic", label: "Diagnostic" }, { id: "adaptive", label: "Adaptive" }, { id: "mock_exam", label: "Mock Exam" }].map((m) => (
+                      <button key={m.id} onClick={() => setQuizMode(m.id)} className={`px-3 py-1 rounded-sm text-[12px] font-semibold ${quizMode === m.id ? "bg-primary text-on-primary" : "text-on-surface-muted"}`}>{m.label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[12px] font-semibold text-on-surface-muted mr-1">Scope:</span>
+                  {topics.map((t) => (
+                    <button key={t.id} onClick={() => toggleTopic(t.name)} className={`px-3 py-1 rounded-full text-[12px] font-semibold border ${selectedTopics.includes(t.name) ? "bg-primary-container text-on-primary-container border-electric-indigo" : "bg-surface text-on-surface-muted border-outline"}`}>{t.name}</button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-semibold text-on-surface-muted">Questions:</span>
+                  <input type="number" min={1} max={15} value={numQuestions} onChange={(e) => setNumQuestions(Number(e.target.value))} className="w-16 px-2 py-1 rounded bg-surface border border-outline-variant font-mono text-[13px] text-center" />
+                </div>
+              </section>
+
+              {quizQuestions.length > 0 && !quizReport && (
+                <section className="flex flex-col gap-5">
+                  {quizQuestions.map((q, idx) => (
+                    <article key={q.id} className="bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col gap-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[13px] text-primary-soft font-semibold">Q{idx + 1}</span>
+                          <span className="px-3 py-0.5 rounded-full bg-surface-container-high border border-outline text-[12px] font-semibold">{q.topic_name}</span>
+                          <span className="px-3 py-0.5 rounded-full bg-amber-container text-on-amber-container border border-amber text-[12px] font-semibold uppercase">{q.difficulty}</span>
+                          <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-emerald-container text-on-emerald-container border border-emerald text-[12px] font-semibold">
+                            <span className="material-symbols-outlined text-[14px]">verified</span> Cross-Model Verified
+                          </span>
+                        </div>
+                        <span className="font-mono text-[12px] text-on-surface-muted">{q.source_name} • {q.location_label}</span>
+                      </div>
+                      <h2 className="text-[18px] font-semibold text-on-surface leading-relaxed">
+                        <MathText text={q.question_text} />
+                      </h2>
+                      {q.question_type === "mcq" && q.options.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {q.options.map((opt, oIdx) => (
+                            <label key={oIdx} className={`flex items-center gap-3 p-3.5 rounded border cursor-pointer text-[16px] ${answers[q.id] === opt ? "bg-primary-container border-electric-indigo text-on-primary-container" : "bg-surface border-outline hover:border-outline-variant"}`}>
+                              <input type="radio" name={`q-${q.id}`} checked={answers[q.id] === opt} onChange={() => setAnswers((p) => ({ ...p, [q.id]: opt }))} className="text-primary bg-surface border-outline-variant" />
+                              <MathText text={opt} />
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <input type="text" placeholder={q.question_type === "numerical" ? "Enter numerical answer..." : "Enter short answer..."} value={answers[q.id] || ""} onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))} className="w-full px-4 py-2.5 rounded bg-surface border border-outline-variant text-on-surface text-[15px] focus:border-electric-indigo focus:outline-none" />
+                      )}
+                    </article>
+                  ))}
+                  <button onClick={handleSubmitQuiz} disabled={quizLoading} className="w-fit px-6 py-3 rounded bg-emerald text-on-error font-semibold text-[14px] hover:opacity-90 disabled:opacity-50">
+                    {quizLoading ? "Grading & Updating Mastery..." : "Submit Assessment"}
+                  </button>
+                </section>
+              )}
+
+              {quizReport && (
+                <section className="bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col gap-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline pb-4">
+                    <div>
+                      <h2 className="font-headline text-[22px] font-bold">Post-Assessment Report</h2>
+                      <p className="text-[14px] text-on-surface-muted">BKT mastery estimates updated across all tested topics.</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="bg-surface border border-outline rounded px-4 py-2">
+                        <span className="block text-[12px] text-on-surface-muted">Score</span>
+                        <span className="font-mono text-[17px] font-semibold">{quizReport.score} / {quizReport.total}</span>
+                      </div>
+                      <div className="bg-emerald-container border border-emerald rounded px-4 py-2">
+                        <span className="block text-[12px] text-on-emerald-container">Accuracy</span>
+                        <span className="font-mono text-[17px] font-semibold text-on-emerald-container">{quizReport.accuracy}%</span>
+                      </div>
+                    </div>
+                  </div>
+                  {quizReport.misconception_report?.length > 0 && (
+                    <div className="bg-amber-container border border-amber rounded-md p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <span className="material-symbols-outlined text-amber-text text-[22px] shrink-0">psychology_alt</span>
+                        <div>
+                          <h3 className="text-[16px] font-semibold text-on-amber-container">Weak Topics & Likely Misconceptions</h3>
+                          <ul className="mt-1 space-y-1.5 text-[14px] text-on-amber-container">
+                            {quizReport.misconception_report.map((m, i) => (
+                              <li key={i}><strong>{m.topic_name}:</strong> <MathText text={m.likely_misconception} /> → <span className="underline"><MathText text={m.recommended_action} /></span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                      <button onClick={() => setTab("dashboard")} className="shrink-0 px-4 py-2 rounded bg-primary text-on-primary text-[13px] font-semibold hover:bg-electric-indigo">Review Study Plan</button>
+                    </div>
+                  )}
+                  <div className="space-y-3">
+                    {quizReport.results.map((r, idx) => (
+                      <div key={idx} className={`rounded border p-4 text-[15px] leading-relaxed ${r.is_correct ? "border-emerald/50 bg-emerald-container/20" : "border-error/50 bg-error-container/20"}`}>
+                        <p className="font-semibold text-on-surface"><MathText text={r.question_text} /></p>
+                        <p className="mt-1.5 text-[14px] text-on-surface-muted">
+                          Your Answer: <span className="text-on-surface"><MathText text={r.student_answer || "(blank)"} /></span> • Correct: <span className="text-emerald-text"><MathText text={r.correct_answer} /></span>
+                        </p>
+                        <p className="mt-1.5 text-[14px] text-on-surface-muted">
+                          <MathText text={r.feedback} /> • <span className="font-mono">{r.citation}</span> • Updated BKT: <strong className="text-primary-soft">{Math.round(r.updated_mastery * 100)}%</strong>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </main>
+          )}
+
+          {tab === "dashboard" && (
+            <main className="flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg min-w-0">
+              <header className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="font-headline text-[28px] font-bold">Learner Mastery Dashboard</h1>
+                  <p className="text-[15px] text-on-surface-muted">Bayesian Knowledge Tracing telemetry, prerequisite readiness, and targeted revision queue.</p>
+                </div>
+                <button onClick={() => { setTab("quiz"); handleGenerateQuiz(dashboard?.recommended_next_topic ? [dashboard.recommended_next_topic] : [], "adaptive"); }} className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary text-on-primary text-[14px] font-semibold hover:bg-electric-indigo">
+                  <span className="material-symbols-outlined text-[18px]">bolt</span>
+                  <span>Start Adaptive Drill</span>
+                </button>
+              </header>
+
+              <section className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+                <article className="bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between"><span className="text-[14px] font-semibold text-on-surface-muted">Average BKT Mastery</span><span className="material-symbols-outlined text-primary-soft">insights</span></div>
+                  <span className="font-display text-[38px] font-bold tabular-nums">{masteryPct}%</span>
+                  <span className="text-[13px] text-emerald-text">{dashboard?.is_new_student ? "New Student Baseline" : "Live BKT Estimate"}</span>
+                </article>
+                <article className="bg-surface-container border border-electric-indigo rounded-md p-gutter-lg flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between"><span className="text-[14px] font-semibold text-primary-soft">Recommended Next Topic</span><span className="material-symbols-outlined text-primary-soft">route</span></div>
+                  <span className="font-headline text-[22px] font-semibold">{dashboard?.recommended_next_topic || "Upload material first"}</span>
+                  <span className="text-[13px] text-on-surface-muted">Prerequisite-checked next best step</span>
+                </article>
+                <article className="bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between"><span className="text-[14px] font-semibold text-on-surface-muted">Mastered vs Weak Topics</span><span className="material-symbols-outlined text-emerald-text">pie_chart</span></div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-display text-[38px] font-bold text-emerald-text">{dashboard?.mastered_topics.length || 0}</span>
+                    <span className="text-[14px] text-on-surface-muted">Mastered /</span>
+                    <span className="font-display text-[38px] font-bold text-amber-text">{dashboard?.weak_topics.length || 0}</span>
+                    <span className="text-[14px] text-on-surface-muted">Weak</span>
+                  </div>
+                  <span className="text-[13px] text-on-surface-muted">Across {dashboard?.topics.length || 0} indexed topics</span>
+                </article>
+              </section>
+
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
+                <section className="xl:col-span-7 bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col gap-4">
+                  <h2 className="font-headline text-[22px] font-semibold">Per-Topic Mastery</h2>
+                  <div className="flex flex-col gap-4">
+                    {(dashboard?.topics || []).map((t) => {
+                      const pct = Math.round(t.p_know * 100);
+                      const barColor = pct >= 75 ? "bg-emerald" : pct >= 50 ? "bg-electric-indigo" : "bg-amber";
+                      return (
+                        <div key={t.topic_name} className="flex flex-col gap-1.5">
+                          <div className="flex justify-between text-[14px]">
+                            <span className="font-semibold text-on-surface">{t.topic_name}</span>
+                            <span className="font-mono text-[13px] text-on-surface-muted tabular-nums">{pct}% BKT • {t.correct_count}/{t.attempts} correct</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden"><div className={`h-2.5 rounded-full ${barColor}`} style={{ width: `${pct}%` }} /></div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="xl:col-span-5 bg-surface-container border border-outline rounded-md p-gutter-lg flex flex-col gap-4">
+                  <div className="flex items-center justify-between"><h2 className="font-headline text-[22px] font-semibold">Targeted Revision & Study Plan</h2><span className="material-symbols-outlined text-amber-text">schedule</span></div>
+                  {(dashboard?.weak_topics || []).length === 0 ? (
+                    <p className="text-[14px] text-on-surface-muted">Take a Diagnostic or Adaptive Quiz to generate your personalized revision plan.</p>
+                  ) : (
+                    dashboard.weak_topics.slice(0, 3).map((topic) => (
+                      <article key={topic} className="bg-surface border border-amber rounded-md p-4 flex flex-col gap-2">
+                        <span className="w-fit px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container border border-amber text-[12px] font-semibold">Priority Review</span>
+                        <h3 className="text-[16px] font-semibold text-on-surface">{topic}</h3>
+                        <div className="flex gap-2 pt-1">
+                          <button onClick={() => { setSelectedTopics([topic]); setTab("quiz"); handleGenerateQuiz([topic], "adaptive"); }} className="px-3.5 py-1.5 rounded bg-primary text-on-primary text-[13px] font-semibold hover:bg-electric-indigo">Start 5-Min Drill</button>
+                          <button onClick={() => { setQuestion(`Explain ${topic} step by step using the course material.`); setTab("tutor"); }} className="px-3.5 py-1.5 rounded bg-surface-container-high border border-outline-variant text-[13px] font-semibold hover:border-electric-indigo">Ask Tutor</button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </section>
+              </div>
+            </main>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<ScholarMindApp />);
+  </script>
+</body>
+</html>
