@@ -80,6 +80,7 @@
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script>window.SCHOLARMIND_API = new URLSearchParams(window.location.search).get("api") || ((location.hostname === "localhost" || location.hostname === "127.0.0.1") ? window.SCHOLARMIND_API : "https://study-companion-n29i.onrender.com");</script>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased text-[15px] leading-relaxed">
   <div id="root"></div>
@@ -88,8 +89,8 @@
     const { useEffect, useRef, useState } = React;
     const API_BASE =
       window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-        ? "http://127.0.0.1:8000"
-        : (window.BACKEND_URL || "http://127.0.0.1:8000");
+        ? window.SCHOLARMIND_API
+        : (window.BACKEND_URL || window.SCHOLARMIND_API);
 
     function MathText({ text, className = "", markdown = false }) {
       const ref = useRef(null);
