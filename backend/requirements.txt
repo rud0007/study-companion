@@ -1,4 +1,4 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
 python-dotenv
 pydantic
@@ -7,3 +7,5 @@ google-genai
 pypdf
 python-pptx
 pillow
+google-auth
+requests

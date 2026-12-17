@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import GEMINI_MODELS
 from app.db.database import init_db
 from app.services.gemini_client import generate_with_fallback
-from app.api import assessment, ingest, tutor
+from app.api import assessment, auth, ingest, tutor
 
 init_db()
 
@@ -22,6 +22,7 @@ app.add_middleware(
 
 app.include_router(ingest.router)
 app.include_router(tutor.router)
+app.include_router(auth.router)
 app.include_router(assessment.router)
 
 

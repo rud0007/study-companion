@@ -1,4 +1,4 @@
-﻿import os
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -21,3 +21,6 @@ DB_PATH = os.path.join(DATA_DIR, "study_companion.db")
 
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+AUTH_SECRET = os.getenv("AUTH_SECRET", "scholarmind-dev-secret-change-in-prod")
