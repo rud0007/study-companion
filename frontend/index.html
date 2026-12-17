@@ -102,7 +102,7 @@
   }
   #sm-auth-badge {
     display: inline-flex; align-items: center; gap: 10px;
-    position: fixed; top: 14px; right: 16px; z-index: 9999;
+    position: fixed; bottom: 16px; right: 20px; z-index: 9999;
     background: rgba(15, 23, 42, 0.92);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 999px; padding: 5px 10px 5px 6px;
@@ -213,6 +213,24 @@
     }
     initGSI();
   }
+
+
+  function cleanupOldStudentUI() {
+    document.querySelectorAll('button').forEach((btn) => {
+      if (btn.textContent.trim() === 'Add') {
+        const box = btn.closest('div.p-3, div.rounded-xl, div.border') || btn.parentElement;
+        if (box) {
+          btn.style.display = 'none';
+          const prev = btn.previousElementSibling;
+          if (prev && prev.tagName === 'INPUT') prev.style.display = 'none';
+          const sel = box.querySelector('select');
+          if (sel && sel.parentElement) sel.parentElement.style.display = 'none';
+        }
+      }
+    });
+  }
+  const obs = new MutationObserver(cleanupOldStudentUI);
+  obs.observe(document.documentElement, { childList: true, subtree: true });
 
   function startAuth() {
     const token = localStorage.getItem("sm_auth_token");
